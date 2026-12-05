@@ -1,8 +1,10 @@
-export default function Page() {
+import { Suspense } from "react";
+import PosClient from "@/components/PosClient";
+
+export default function PosPage() {
   return (
-    <div className="rounded-card bg-white p-8 text-center shadow-sm">
-      <h2 className="text-lg font-semibold text-cocoa">POS / Kasir</h2>
-      <p className="mt-2 text-sm text-slate-500">Halaman ini dibuat pada Tahap 4.</p>
-    </div>
+    <Suspense fallback={<p className="p-4 text-slate-500">Memuat kasir...</p>}>
+      <PosClient />
+    </Suspense>
   );
 }
