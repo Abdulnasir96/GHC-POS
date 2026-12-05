@@ -37,17 +37,19 @@ export default function KitchenPage() {
   const [sound, setSound] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const [toast, setToast] = useState("");
+  const [err, setErr] = useState("");
   const audio = useRef<AudioContext | null>(null);
   const soundRef = useRef(false);
 
   const load = useCallback(async () => {
     const active = tab === "active";
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from("kitchen_tickets")
       .select(SELECT)
       .in("status", active ? ["new", "preparing", "ready"] : ["completed"])
       .order("created_at", { ascending: active })
       .limit(60);
+    setErr(error ? error.message : "");
     setTickets((data ?? []) as unknown as Ticket[]);
     setLoading(false);
   }, [tab]);
@@ -130,6 +132,7 @@ export default function KitchenPage() {
         </div>
       </div>
 
+      {err && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">Gagal memuat pesanan: {err}</p>}
       {toast && <p role="status" className="rounded-xl bg-sky-100 p-3 text-sm font-medium text-sky-800">{toast}</p>}
 
       {loading ? (

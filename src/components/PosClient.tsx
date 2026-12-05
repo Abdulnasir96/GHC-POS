@@ -99,13 +99,15 @@ export default function PosClient() {
         orderIdRef.current = o.id;
         setType(o.type);
         setDiscount(Number(o.discount));
-        setCart(o.order_items.map((i) => ({
+        const existing = o.order_items.map((i) => ({
           id: i.id, productId: i.product_id ?? "", name: i.name, price: Number(i.unit_price),
           qty: i.qty, note: i.note ?? "", sent: true,
-        })));
+        }));
+        // item baru yang belum terkirim tetap dipertahankan
+        setCart((cur) => [...existing, ...cur.filter((i) => !i.sent)]);
       } else if (orderIdRef.current) {
         orderIdRef.current = null;
-        setCart([]);
+        setCart((cur) => cur.filter((i) => !i.sent));
         setDiscount(0);
       }
     })();
@@ -185,7 +187,7 @@ export default function PosClient() {
     return { id, fresh };
   }
 
-  async function createTickets(id: string, fresh: CartItem[]) {
+  async function createTickets(id: string, fresh: CartItem[]): Promise<number> {
     const groups: Record<string, CartItem[]> = {};
     fresh.forEach((i) => {
       const st = stationOf(i.productId);
@@ -198,8 +200,9 @@ export default function PosClient() {
     }));
     if (rows.length > 0) {
       const { error } = await supabase.from("kitchen_tickets").insert(rows);
-      if (error) throw new Error(error.message);
+      if (error) throw new Error("Tiket dapur gagal dibuat: " + error.message);
     }
+    return rows.length;
   }
 
   async function markTable(status: "occupied" | "cleaning") {
@@ -219,7 +222,7 @@ export default function PosClient() {
     setBusy(true);
     try {
       const { id, fresh } = await persist();
-      await createTickets(id, fresh);
+      const n = await createTickets(id, fresh);
       await markTable("occupied");
       if (getPrintPrefs().autoKot) {
         try {
@@ -229,7 +232,7 @@ export default function PosClient() {
         }
       }
       setCart((cur) => cur.map((i) => ({ ...i, sent: true })));
-      notify("Pesanan dikirim ke dapur.");
+      notify(`Terkirim ke dapur (${n} tiket).`);
     } catch (e) {
       notify(e instanceof Error ? e.message : "Gagal mengirim pesanan.", false);
     } finally {
