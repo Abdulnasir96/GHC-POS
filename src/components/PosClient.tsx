@@ -4,6 +4,8 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Minus, Plus, Search, ShoppingBag, Trash2, X } from "lucide-react";
 import { supabase } from "@/lib/supabase/client";
 import { rupiah } from "@/lib/format";
+import { getPrintPrefs, printKot, printReceipt } from "@/lib/print";
+import PrinterButton from "@/components/PrinterButton";
 
 type Category = { id: string; name: string; kind: "food" | "drink" };
 type Product = { id: string; category_id: string | null; name: string; price: number; image_url: string | null };
@@ -52,6 +54,7 @@ export default function PosClient() {
   const [method, setMethod] = useState<Method>("cash");
   const [received, setReceived] = useState(0);
   const [busy, setBusy] = useState(false);
+  const [paid, setPaid] = useState<{ id: string; change: number } | null>(null);
   const [toast, setToast] = useState<{ text: string; ok: boolean } | null>(null);
 
   const notify = useCallback((text: string, ok = true) => {
@@ -218,6 +221,13 @@ export default function PosClient() {
       const { id, fresh } = await persist();
       await createTickets(id, fresh);
       await markTable("occupied");
+      if (getPrintPrefs().autoKot) {
+        try {
+          await printKot(id, fresh.map((i) => ({ name: i.name, qty: i.qty, note: i.note, station: stationOf(i.productId) })));
+        } catch {
+          notify("Pesanan terkirim, tetapi cetak KOT gagal.", false);
+        }
+      }
       setCart((cur) => cur.map((i) => ({ ...i, sent: true })));
       notify("Pesanan dikirim ke dapur.");
     } catch (e) {
@@ -246,6 +256,8 @@ export default function PosClient() {
       if (oe) throw new Error(oe.message);
       await markTable("cleaning");
       notify(change > 0 ? `Pembayaran berhasil. Kembalian ${rupiah(change)}` : "Pembayaran berhasil.");
+      setPaid({ id, change });
+      if (getPrintPrefs().autoReceipt) printReceipt(id).catch(() => notify("Cetak struk gagal.", false));
       resetOrder();
     } catch (e) {
       notify(e instanceof Error ? e.message : "Pembayaran gagal.", false);
@@ -268,6 +280,7 @@ export default function PosClient() {
     <div className="flex gap-4 md:h-[calc(100vh-110px)]">
       {/* Daftar menu */}
       <section className="flex min-w-0 flex-1 flex-col gap-3">
+        <div className="flex justify-end"><PrinterButton /></div>
         <div className="relative">
           <Search size={18} className="absolute left-3 top-3.5 text-slate-400" />
           <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Cari menu..."
@@ -418,6 +431,21 @@ export default function PosClient() {
               className="mt-5 h-14 w-full rounded-xl bg-accent text-lg font-semibold text-white disabled:opacity-60">
               {busy ? "Memproses..." : "Konfirmasi Pembayaran"}
             </button>
+          </div>
+        </div>
+      )}
+
+      {paid && (
+        <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/50 p-4">
+          <div className="w-full max-w-sm rounded-card bg-white p-5 text-center">
+            <p className="text-4xl">✅</p>
+            <h3 className="mt-2 text-lg font-semibold text-cocoa">Pembayaran berhasil</h3>
+            {paid.change > 0 && <p className="mt-1 text-sm text-slate-600">Kembalian <b>{rupiah(paid.change)}</b></p>}
+            <div className="mt-4 grid grid-cols-2 gap-2">
+              <button onClick={() => { printReceipt(paid.id).catch((e: unknown) => notify(e instanceof Error ? e.message : "Cetak gagal.", false)); }}
+                className="h-12 rounded-xl bg-brand font-semibold text-white">Cetak Struk</button>
+              <button onClick={() => setPaid(null)} className="h-12 rounded-xl bg-slate-100 font-semibold text-slate-700">Selesai</button>
+            </div>
           </div>
         </div>
       )}
