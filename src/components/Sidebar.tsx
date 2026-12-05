@@ -4,7 +4,7 @@ import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { LayoutDashboard, ShoppingCart, Armchair, ChefHat, Package, Boxes, Wallet, BarChart3, Users, Settings } from "lucide-react";
 
-const NAV = [
+export const NAV = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard, admin: true },
   { href: "/pos", label: "POS / Kasir", icon: ShoppingCart },
   { href: "/tables", label: "Tables", icon: Armchair },
@@ -17,7 +17,7 @@ const NAV = [
   { href: "/settings", label: "Settings", icon: Settings, admin: true },
 ];
 
-export default function Sidebar({ role = "admin" }: { role?: "admin" | "staff" }) {
+export default function Sidebar({ role = "staff" }: { role?: string }) {
   const path = usePathname();
   const items = NAV.filter((n) => role === "admin" || !n.admin);
   return (
