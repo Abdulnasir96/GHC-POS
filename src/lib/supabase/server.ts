@@ -1,3 +1,4 @@
+import type { CookieOptions } from "@supabase/ssr";
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
 
@@ -9,7 +10,7 @@ export function createClient() {
     {
       cookies: {
         getAll: () => store.getAll(),
-        setAll(list) {
+        setAll(list: { name: string; value: string; options: CookieOptions }[]) {
           try { list.forEach(({ name, value, options }) => store.set(name, value, options)); } catch { /* dipanggil dari Server Component */ }
         },
       },
