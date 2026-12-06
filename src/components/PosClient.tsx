@@ -13,7 +13,8 @@ type TableRow = { id: string; number: string; status: string; occupied_since: st
 type Settings = { tax_percent: number; service_percent: number };
 type OrderType = "dine_in" | "takeaway" | "delivery";
 type Method = "cash" | "qris" | "card" | "transfer" | "ewallet";
-type CartItem = { id: string; productId: string; name: string; price: number; qty: number; note: string; sent: boolean };
+type CartItem = { id: string; productId: string; name: string; price: number; qty: number; note: string; sent: boolean; options: string[] };
+type Variant = { id: string; product_id: string; name: string; kind: "variant" | "topping"; price_delta: number };
 type OpenOrder = {
   id: string; type: OrderType; discount: number;
   order_items: { id: string; product_id: string | null; name: string; qty: number; unit_price: number; note: string | null }[];
@@ -55,6 +56,10 @@ export default function PosClient() {
   const [received, setReceived] = useState(0);
   const [busy, setBusy] = useState(false);
   const [paid, setPaid] = useState<{ id: string; change: number } | null>(null);
+  const [variants, setVariants] = useState<Variant[]>([]);
+  const [optionFor, setOptionFor] = useState<Product | null>(null);
+  const [pickVariant, setPickVariant] = useState<Variant | null>(null);
+  const [pickToppings, setPickToppings] = useState<Variant[]>([]);
   const [toast, setToast] = useState<{ text: string; ok: boolean } | null>(null);
 
   const notify = useCallback((text: string, ok = true) => {
@@ -69,12 +74,14 @@ export default function PosClient() {
 
   useEffect(() => {
     (async () => {
-      const [c, p, s] = await Promise.all([
+      const [c, p, s, v] = await Promise.all([
         supabase.from("categories").select("id,name,kind").order("sort_order"),
         supabase.from("products").select("id,category_id,name,price,image_url").eq("is_active", true).order("name"),
         supabase.from("settings").select("tax_percent,service_percent").eq("id", 1).single(),
+        supabase.from("product_variants").select("id,product_id,name,kind,price_delta"),
       ]);
       setCategories((c.data ?? []) as Category[]);
+      setVariants(((v.data ?? []) as Variant[]).map((x) => ({ ...x, price_delta: Number(x.price_delta) })));
       setProducts(((p.data ?? []) as Product[]).map((x) => ({ ...x, price: Number(x.price) })));
       if (s.data) setSettings({ tax_percent: Number(s.data.tax_percent), service_percent: Number(s.data.service_percent) });
       await loadTables();
@@ -101,7 +108,7 @@ export default function PosClient() {
         setDiscount(Number(o.discount));
         const existing = o.order_items.map((i) => ({
           id: i.id, productId: i.product_id ?? "", name: i.name, price: Number(i.unit_price),
-          qty: i.qty, note: i.note ?? "", sent: true,
+          qty: i.qty, note: i.note ?? "", sent: true, options: [],
         }));
         // item baru yang belum terkirim tetap dipertahankan
         setCart((cur) => [...existing, ...cur.filter((i) => !i.sent)]);
@@ -133,12 +140,22 @@ export default function PosClient() {
   const total = base + tax + service;
   const count = cart.reduce((s, i) => s + i.qty, 0);
 
-  function add(p: Product) {
+  function addItem(p: Product, opts: Variant[]) {
+    const label = opts.length > 0 ? `${p.name} (${opts.map((o) => o.name).join(", ")})` : p.name;
+    const price = p.price + opts.reduce((s, o) => s + o.price_delta, 0);
+    const names = opts.map((o) => o.name);
     setCart((cur) => {
-      const ex = cur.find((i) => i.productId === p.id && !i.sent && !i.note);
+      const ex = cur.find((i) => i.productId === p.id && i.name === label && !i.sent && !i.note);
       if (ex) return cur.map((i) => (i === ex ? { ...i, qty: i.qty + 1 } : i));
-      return [...cur, { id: crypto.randomUUID(), productId: p.id, name: p.name, price: p.price, qty: 1, note: "", sent: false }];
+      return [...cur, { id: crypto.randomUUID(), productId: p.id, name: label, price, qty: 1, note: "", sent: false, options: names }];
     });
+  }
+  function add(p: Product) {
+    const opts = variants.filter((v) => v.product_id === p.id);
+    if (opts.length === 0) { addItem(p, []); return; }
+    setPickVariant(opts.find((v) => v.kind === "variant") ?? null);
+    setPickToppings([]);
+    setOptionFor(p);
   }
   const changeQty = (id: string, d: number) =>
     setCart((cur) => cur.flatMap((i) => (i.id !== id ? [i] : i.qty + d <= 0 ? [] : [{ ...i, qty: i.qty + d }])));
@@ -179,7 +196,7 @@ export default function PosClient() {
       const { error } = await supabase.from("order_items").insert(
         fresh.map((i) => ({
           id: i.id, order_id: id, product_id: i.productId || null, name: i.name,
-          qty: i.qty, unit_price: i.price, discount: 0, note: i.note || null,
+          qty: i.qty, unit_price: i.price, discount: 0, note: i.note || null, options: i.options,
         }))
       );
       if (error) throw new Error(error.message);
@@ -437,6 +454,56 @@ export default function PosClient() {
           </div>
         </div>
       )}
+
+      {optionFor && (() => {
+        const opts = variants.filter((v) => v.product_id === optionFor.id);
+        const vs = opts.filter((v) => v.kind === "variant");
+        const ts = opts.filter((v) => v.kind === "topping");
+        const chosen = [...(pickVariant ? [pickVariant] : []), ...pickToppings];
+        const price = optionFor.price + chosen.reduce((s, o) => s + o.price_delta, 0);
+        const plus = (d: number) => (d > 0 ? ` +${rupiah(d)}` : "");
+        return (
+          <div className="fixed inset-0 z-40 flex items-end justify-center bg-black/50 sm:items-center sm:p-4">
+            <div className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-t-card bg-white p-5 sm:rounded-card">
+              <div className="mb-3 flex items-center justify-between">
+                <h3 className="text-lg font-semibold text-cocoa">{optionFor.name}</h3>
+                <button onClick={() => setOptionFor(null)} aria-label="Tutup"><X /></button>
+              </div>
+              {vs.length > 0 && (
+                <div className="mb-4">
+                  <p className="mb-2 text-sm font-semibold text-slate-700">Pilihan</p>
+                  <div className="flex flex-wrap gap-2">
+                    {vs.map((v) => (
+                      <button key={v.id} onClick={() => setPickVariant(v)}
+                        className={`min-h-[44px] rounded-xl px-4 text-sm font-medium ${pickVariant?.id === v.id ? "bg-brand text-white" : "bg-slate-100 text-slate-700"}`}>
+                        {v.name}{plus(v.price_delta)}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+              {ts.length > 0 && (
+                <div className="mb-4">
+                  <p className="mb-2 text-sm font-semibold text-slate-700">Topping</p>
+                  <div className="flex flex-wrap gap-2">
+                    {ts.map((t) => {
+                      const on = pickToppings.some((x) => x.id === t.id);
+                      return (
+                        <button key={t.id} onClick={() => setPickToppings((cur) => (on ? cur.filter((x) => x.id !== t.id) : [...cur, t]))}
+                          className={`min-h-[44px] rounded-xl px-4 text-sm font-medium ${on ? "bg-brand text-white" : "bg-slate-100 text-slate-700"}`}>
+                          {t.name}{plus(t.price_delta)}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+              <button onClick={() => { addItem(optionFor, chosen); setOptionFor(null); }}
+                className="h-14 w-full rounded-xl bg-accent text-lg font-semibold text-white">Tambah · {rupiah(price)}</button>
+            </div>
+          </div>
+        );
+      })()}
 
       {paid && (
         <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/50 p-4">

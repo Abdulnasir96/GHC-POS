@@ -2,6 +2,7 @@ import Sidebar from "@/components/Sidebar";
 import MobileNav from "@/components/MobileNav";
 import SyncStatus from "@/components/SyncStatus";
 import LogoutButton from "@/components/LogoutButton";
+import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
@@ -10,6 +11,11 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const { data: profile } = await supabase
     .from("profiles").select("full_name,role_key").eq("id", user?.id ?? "").single();
   const role = profile?.role_key ?? "staff";
+  let low = 0;
+  if (role === "admin") {
+    const { data: ing } = await supabase.from("ingredients").select("stock,min_stock");
+    low = ((ing ?? []) as { stock: number; min_stock: number }[]).filter((i) => Number(i.stock) <= Number(i.min_stock)).length;
+  }
 
   return (
     <div className="flex min-h-screen">
@@ -25,6 +31,11 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             <LogoutButton />
           </div>
         </header>
+        {low > 0 && (
+          <Link href="/inventory" className="block bg-amber-100 px-4 py-2 text-sm font-medium text-amber-800">
+            ⚠ {low} bahan baku menipis atau habis. Lihat stok
+          </Link>
+        )}
         <main className="flex-1 p-4 md:p-5">{children}</main>
       </div>
       <MobileNav role={role} />
