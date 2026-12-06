@@ -4,19 +4,17 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Minus, Plus, Search, ShoppingBag, Trash2, X } from "lucide-react";
 import { supabase } from "@/lib/supabase/client";
 import { rupiah } from "@/lib/format";
-import { getPrintPrefs, printKot, printReceipt } from "@/lib/print";
+import { getPrintPrefs, printKotInfo, printReceiptData, type ReceiptData } from "@/lib/print";
 import PrinterButton from "@/components/PrinterButton";
+import {
+  commitLocal, deleteLocalOrder, getCurrentUser, getLocalOrderForTable, hasPending, loadCatalog, loadTables, makeOrderNo, syncNow,
+  type Category, type NewOp, type OrderType, type Product, type SettingsRow, type TableRow, type Variant,
+} from "@/lib/offline";
 
-type Category = { id: string; name: string; kind: "food" | "drink" };
-type Product = { id: string; category_id: string | null; name: string; price: number; image_url: string | null };
-type TableRow = { id: string; number: string; status: string; occupied_since: string | null };
-type Settings = { tax_percent: number; service_percent: number };
-type OrderType = "dine_in" | "takeaway" | "delivery";
 type Method = "cash" | "qris" | "card" | "transfer" | "ewallet";
 type CartItem = { id: string; productId: string; name: string; price: number; qty: number; note: string; sent: boolean; options: string[] };
-type Variant = { id: string; product_id: string; name: string; kind: "variant" | "topping"; price_delta: number };
-type OpenOrder = {
-  id: string; type: OrderType; discount: number;
+type ServerOrder = {
+  id: string; order_no: string | null; type: OrderType; discount: number; created_at: string;
   order_items: { id: string; product_id: string | null; name: string; qty: number; unit_price: number; note: string | null }[];
 };
 
@@ -32,6 +30,7 @@ const METHODS: { key: Method; label: string }[] = [
   { key: "transfer", label: "Transfer" },
   { key: "ewallet", label: "E-Wallet" },
 ];
+const DEFAULT_SETTINGS: SettingsRow = { restaurant_name: "GH Corner", address: "", phone: "", receipt_footer: "", tax_percent: 0, service_percent: 0, order_prefix: "GHC" };
 
 export default function PosClient() {
   const search = useSearchParams();
@@ -40,13 +39,16 @@ export default function PosClient() {
 
   const [categories, setCategories] = useState<Category[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
+  const [variants, setVariants] = useState<Variant[]>([]);
   const [tables, setTables] = useState<TableRow[]>([]);
-  const [settings, setSettings] = useState<Settings>({ tax_percent: 0, service_percent: 0 });
+  const [settings, setSettings] = useState<SettingsRow>(DEFAULT_SETTINGS);
   const [loading, setLoading] = useState(true);
+  const [loadErr, setLoadErr] = useState("");
   const [activeCat, setActiveCat] = useState("all");
   const [query, setQuery] = useState("");
   const [cart, setCart] = useState<CartItem[]>([]);
   const orderIdRef = useRef<string | null>(null);
+  const metaRef = useRef<{ orderNo: string; created: boolean; createdAt: string } | null>(null);
   const [type, setType] = useState<OrderType>("dine_in");
   const [tableId, setTableId] = useState<string | null>(null);
   const [discount, setDiscount] = useState(0);
@@ -55,8 +57,7 @@ export default function PosClient() {
   const [method, setMethod] = useState<Method>("cash");
   const [received, setReceived] = useState(0);
   const [busy, setBusy] = useState(false);
-  const [paid, setPaid] = useState<{ id: string; change: number } | null>(null);
-  const [variants, setVariants] = useState<Variant[]>([]);
+  const [paid, setPaid] = useState<{ receipt: ReceiptData; change: number } | null>(null);
   const [optionFor, setOptionFor] = useState<Product | null>(null);
   const [pickVariant, setPickVariant] = useState<Variant | null>(null);
   const [pickToppings, setPickToppings] = useState<Variant[]>([]);
@@ -67,53 +68,77 @@ export default function PosClient() {
     setTimeout(() => setToast(null), 3500);
   }, []);
 
-  const loadTables = useCallback(async () => {
-    const { data } = await supabase.from("tables").select("id,number,status,occupied_since").order("number");
-    setTables((data ?? []) as TableRow[]);
+  const refreshTables = useCallback(async () => {
+    const r = await loadTables();
+    setTables(r.tables);
   }, []);
 
   useEffect(() => {
     (async () => {
-      const [c, p, s, v] = await Promise.all([
-        supabase.from("categories").select("id,name,kind").order("sort_order"),
-        supabase.from("products").select("id,category_id,name,price,image_url").eq("is_active", true).order("name"),
-        supabase.from("settings").select("tax_percent,service_percent").eq("id", 1).single(),
-        supabase.from("product_variants").select("id,product_id,name,kind,price_delta"),
-      ]);
-      setCategories((c.data ?? []) as Category[]);
-      setVariants(((v.data ?? []) as Variant[]).map((x) => ({ ...x, price_delta: Number(x.price_delta) })));
-      setProducts(((p.data ?? []) as Product[]).map((x) => ({ ...x, price: Number(x.price) })));
-      if (s.data) setSettings({ tax_percent: Number(s.data.tax_percent), service_percent: Number(s.data.service_percent) });
-      await loadTables();
+      try {
+        const { catalog } = await loadCatalog();
+        setCategories(catalog.categories);
+        setProducts(catalog.products);
+        setVariants(catalog.variants);
+        setTables(catalog.tables);
+        setSettings(catalog.settings);
+      } catch (e) {
+        setLoadErr(e instanceof Error ? e.message : "Gagal memuat data kasir.");
+      }
       setLoading(false);
     })();
-  }, [loadTables]);
+  }, []);
 
-  // Buka pesanan yang masih berjalan di meja yang dipilih
+  // Buka pesanan yang masih berjalan di meja yang dipilih (server atau lokal)
   useEffect(() => {
     if (!tableParam || products.length === 0) return;
     setTableId(tableParam);
     (async () => {
-      const { data } = await supabase
-        .from("orders")
-        .select("id,type,discount,order_items(id,product_id,name,qty,unit_price,note)")
-        .eq("table_id", tableParam)
-        .in("status", ["open", "held", "sent"])
-        .order("created_at", { ascending: false })
-        .limit(1);
-      const o = ((data ?? []) as OpenOrder[])[0];
-      if (o) {
-        orderIdRef.current = o.id;
-        setType(o.type);
-        setDiscount(Number(o.discount));
-        const existing = o.order_items.map((i) => ({
-          id: i.id, productId: i.product_id ?? "", name: i.name, price: Number(i.unit_price),
-          qty: i.qty, note: i.note ?? "", sent: true, options: [],
-        }));
-        // item baru yang belum terkirim tetap dipertahankan
-        setCart((cur) => [...existing, ...cur.filter((i) => !i.sent)]);
+      let server: ServerOrder | null = null;
+      let serverOk = false;
+      if (navigator.onLine) {
+        try {
+          const { data, error } = await supabase
+            .from("orders")
+            .select("id,order_no,type,discount,created_at,order_items(id,product_id,name,qty,unit_price,note)")
+            .eq("table_id", tableParam)
+            .in("status", ["open", "held", "sent"])
+            .order("created_at", { ascending: false })
+            .limit(1);
+          if (!error) {
+            serverOk = true;
+            server = ((data ?? []) as unknown as ServerOrder[])[0] ?? null;
+          }
+        } catch { /* pakai data lokal */ }
+      }
+      const local = await getLocalOrderForTable(tableParam);
+      const localPending = local ? await hasPending(local.id) : false;
+      let use: { id: string; orderNo: string; createdAt: string; type: OrderType; discount: number; items: CartItem[] } | null = null;
+      if (local && (localPending || !serverOk)) {
+        use = {
+          id: local.id, orderNo: local.orderNo, createdAt: local.createdAt, type: local.type, discount: local.discount,
+          items: local.items.map((i) => ({ ...i, sent: true })),
+        };
+      } else if (server) {
+        use = {
+          id: server.id, orderNo: server.order_no ?? "", createdAt: server.created_at, type: server.type, discount: Number(server.discount),
+          items: server.order_items.map((i) => ({
+            id: i.id, productId: i.product_id ?? "", name: i.name, price: Number(i.unit_price),
+            qty: i.qty, note: i.note ?? "", sent: true, options: [],
+          })),
+        };
+      }
+      if (local && serverOk && !localPending && (!server || server.id !== local.id)) await deleteLocalOrder(local.id);
+      const u = use;
+      if (u) {
+        orderIdRef.current = u.id;
+        metaRef.current = { orderNo: u.orderNo || makeOrderNo(settings.order_prefix), created: true, createdAt: u.createdAt };
+        setType(u.type);
+        setDiscount(u.discount);
+        setCart((cur) => [...u.items, ...cur.filter((i) => !i.sent)]);
       } else if (orderIdRef.current) {
         orderIdRef.current = null;
+        metaRef.current = null;
         setCart((cur) => cur.filter((i) => !i.sent));
         setDiscount(0);
       }
@@ -164,6 +189,7 @@ export default function PosClient() {
   function resetOrder() {
     setCart([]);
     orderIdRef.current = null;
+    metaRef.current = null;
     setDiscount(0);
     setTableId(null);
     setReceived(0);
@@ -172,64 +198,80 @@ export default function PosClient() {
     if (tableParam) router.replace("/pos");
   }
 
-  async function persist(): Promise<{ id: string; fresh: CartItem[] }> {
-    const { data: u } = await supabase.auth.getUser();
-    const uid = u.user?.id;
-    if (!uid) throw new Error("Sesi berakhir, silakan login ulang.");
-    const id = orderIdRef.current ?? crypto.randomUUID();
-    const fields = {
-      table_id: type === "dine_in" ? tableId : null,
-      type, status: "sent", subtotal, discount: disc, tax, service, total,
-    };
-    if (orderIdRef.current) {
-      const { error } = await supabase.from("orders").update(fields).eq("id", id);
-      if (error) throw new Error(error.message);
-    } else {
-      const { error } = await supabase.from("orders").insert({
-        id, ...fields, cashier_id: uid, device_id: navigator.userAgent.slice(0, 60),
-      });
-      if (error) throw new Error(error.message);
-      orderIdRef.current = id;
-    }
-    const fresh = cart.filter((i) => !i.sent);
-    if (fresh.length > 0) {
-      const { error } = await supabase.from("order_items").insert(
-        fresh.map((i) => ({
-          id: i.id, order_id: id, product_id: i.productId || null, name: i.name,
-          qty: i.qty, unit_price: i.price, discount: 0, note: i.note || null, options: i.options,
-        }))
-      );
-      if (error) throw new Error(error.message);
-    }
-    return { id, fresh };
-  }
-
-  async function createTickets(id: string, fresh: CartItem[]): Promise<number> {
-    const groups: Record<string, CartItem[]> = {};
-    fresh.forEach((i) => {
-      const st = stationOf(i.productId);
-      if (!groups[st]) groups[st] = [];
-      groups[st].push(i);
-    });
-    const rows = Object.entries(groups).map(([station, items]) => ({
-      id: crypto.randomUUID(), order_id: id, station, status: "new",
-      items: items.map((i) => ({ name: i.name, qty: i.qty, note: i.note })),
-    }));
-    if (rows.length > 0) {
-      const { error } = await supabase.from("kitchen_tickets").insert(rows);
-      if (error) throw new Error("Tiket dapur gagal dibuat: " + error.message);
-    }
-    return rows.length;
-  }
-
-  async function markTable(status: "occupied" | "cleaning") {
-    if (type !== "dine_in" || !tableId) return;
+  const tableLabel = () => {
     const t = tables.find((x) => x.id === tableId);
-    const patch = status === "occupied"
-      ? { status, occupied_since: t?.occupied_since ?? new Date().toISOString() }
-      : { status, occupied_since: null };
-    await supabase.from("tables").update(patch).eq("id", tableId);
-    await loadTables();
+    return type === "dine_in" && t ? `Meja ${t.number}` : type === "delivery" ? "Delivery" : "Takeaway";
+  };
+
+  // Simpan ke perangkat + antrean sinkronisasi (tidak menunggu internet)
+  async function commit(pay: { method: Method; received: number } | null) {
+    const user = await getCurrentUser();
+    if (!user) throw new Error("Sesi login tidak ditemukan. Silakan login ulang saat online.");
+    const dine = type === "dine_in" && !!tableId;
+    const id = orderIdRef.current ?? crypto.randomUUID();
+    const meta = metaRef.current ?? { orderNo: makeOrderNo(settings.order_prefix), created: false, createdAt: new Date().toISOString() };
+    const nowIso = new Date().toISOString();
+    const fresh = cart.filter((i) => !i.sent);
+    const fields = { table_id: dine ? tableId : null, type, status: "sent", subtotal, discount: disc, tax, service, total };
+
+    const ops: NewOp[] = [];
+    if (!meta.created) {
+      ops.push({
+        group: id, kind: "upsert", table: "orders", ignoreDuplicates: true,
+        rows: [{ id, order_no: meta.orderNo, ...fields, cashier_id: user.id, device_id: navigator.userAgent.slice(0, 60), created_at: meta.createdAt }],
+      });
+    }
+    ops.push({ group: id, kind: "update", table: "orders", match: { id }, patch: fields });
+    if (fresh.length > 0) {
+      ops.push({
+        group: id, kind: "upsert", table: "order_items", ignoreDuplicates: true,
+        rows: fresh.map((i) => ({
+          id: i.id, order_id: id, product_id: i.productId || null, name: i.name, qty: i.qty,
+          unit_price: i.price, discount: 0, note: i.note || null, options: i.options,
+        })),
+      });
+      const groups: Record<string, CartItem[]> = {};
+      fresh.forEach((i) => {
+        const st = stationOf(i.productId);
+        if (!groups[st]) groups[st] = [];
+        groups[st].push(i);
+      });
+      ops.push({
+        group: id, kind: "upsert", table: "kitchen_tickets", ignoreDuplicates: true,
+        rows: Object.entries(groups).map(([station, items]) => ({
+          id: crypto.randomUUID(), order_id: id, station, status: "new", created_at: nowIso,
+          items: items.map((i) => ({ name: i.name, qty: i.qty, note: i.note })),
+        })),
+      });
+    }
+    const t = tables.find((x) => x.id === tableId);
+    if (dine && !pay) {
+      ops.push({ group: id, kind: "update", table: "tables", match: { id: tableId as string }, patch: { status: "occupied", occupied_since: t?.occupied_since ?? nowIso } });
+    }
+    if (pay) {
+      ops.push({
+        group: id, kind: "upsert", table: "payments", ignoreDuplicates: true,
+        rows: [{
+          id: crypto.randomUUID(), order_id: id, method: pay.method, amount: total, received: pay.received,
+          change_amount: Math.max(0, pay.received - total), created_by: user.id, created_at: nowIso,
+        }],
+      });
+      ops.push({ group: id, kind: "update", table: "orders", match: { id }, patch: { status: "paid", paid_at: nowIso } });
+      if (dine) ops.push({ group: id, kind: "update", table: "tables", match: { id: tableId as string }, patch: { status: "cleaning", occupied_since: null } });
+    }
+
+    await commitLocal({
+      ops,
+      putOrder: pay ? undefined : {
+        id, orderNo: meta.orderNo, tableId: dine ? tableId : null, type, discount: disc, total, createdAt: meta.createdAt,
+        items: cart.map((i) => ({ id: i.id, productId: i.productId, name: i.name, price: i.price, qty: i.qty, note: i.note, options: i.options })),
+      },
+      deleteOrderId: pay ? id : undefined,
+    });
+    orderIdRef.current = pay ? null : id;
+    metaRef.current = pay ? null : { orderNo: meta.orderNo, created: true, createdAt: meta.createdAt };
+    void syncNow();
+    return { orderNo: meta.orderNo, fresh, userName: user.name };
   }
 
   async function sendToKitchen() {
@@ -238,20 +280,20 @@ export default function PosClient() {
     if (type === "dine_in" && !tableId) return notify("Pilih meja terlebih dahulu.", false);
     setBusy(true);
     try {
-      const { id, fresh } = await persist();
-      const n = await createTickets(id, fresh);
-      await markTable("occupied");
-      if (getPrintPrefs().autoKot) {
+      const label = tableLabel();
+      const r = await commit(null);
+      setCart((cur) => cur.map((i) => ({ ...i, sent: true })));
+      await refreshTables();
+      notify(navigator.onLine ? "Pesanan dikirim ke dapur." : "Offline: pesanan disimpan di perangkat dan dikirim saat online.");
+      if (getPrintPrefs().autoKot && r.fresh.length > 0) {
         try {
-          await printKot(id, fresh.map((i) => ({ name: i.name, qty: i.qty, note: i.note, station: stationOf(i.productId) })));
+          await printKotInfo(r.orderNo, label, r.fresh.map((i) => ({ name: i.name, qty: i.qty, note: i.note, station: stationOf(i.productId) })));
         } catch {
-          notify("Pesanan terkirim, tetapi cetak KOT gagal.", false);
+          notify("Pesanan tersimpan, tetapi cetak KOT gagal.", false);
         }
       }
-      setCart((cur) => cur.map((i) => ({ ...i, sent: true })));
-      notify(`Terkirim ke dapur (${n} tiket).`);
     } catch (e) {
-      notify(e instanceof Error ? e.message : "Gagal mengirim pesanan.", false);
+      notify(e instanceof Error ? e.message : "Gagal menyimpan pesanan.", false);
     } finally {
       setBusy(false);
     }
@@ -262,22 +304,23 @@ export default function PosClient() {
     if (method === "cash" && received < total) return notify("Uang diterima kurang dari total.", false);
     setBusy(true);
     try {
-      const { id, fresh } = await persist();
-      await createTickets(id, fresh);
-      const { data: u } = await supabase.auth.getUser();
-      const paid = method === "cash" ? received : total;
-      const change = Math.max(0, paid - total);
-      const { error: pe } = await supabase.from("payments").insert({
-        id: crypto.randomUUID(), order_id: id, method, amount: total,
-        received: paid, change_amount: change, created_by: u.user?.id,
-      });
-      if (pe) throw new Error(pe.message);
-      const { error: oe } = await supabase.from("orders").update({ status: "paid" }).eq("id", id);
-      if (oe) throw new Error(oe.message);
-      await markTable("cleaning");
-      notify(change > 0 ? `Pembayaran berhasil. Kembalian ${rupiah(change)}` : "Pembayaran berhasil.");
-      setPaid({ id, change });
-      if (getPrintPrefs().autoReceipt) printReceipt(id).catch(() => notify("Cetak struk gagal.", false));
+      const got = method === "cash" ? received : total;
+      const change = Math.max(0, got - total);
+      const label = tableLabel();
+      const tnum = tables.find((x) => x.id === tableId)?.number ?? null;
+      const items = cart.map((i) => ({ name: i.name, qty: i.qty, price: i.price, note: i.note }));
+      const r = await commit({ method, received: got });
+      const receipt: ReceiptData = {
+        restaurant: settings.restaurant_name, address: settings.address, phone: settings.phone, footer: settings.receipt_footer,
+        orderNo: r.orderNo, date: new Date(), table: type === "dine_in" ? tnum : null, type, cashier: r.userName,
+        items, subtotal, discount: disc, tax, service, total, taxPct: settings.tax_percent, servicePct: settings.service_percent,
+        payments: [{ method, amount: total, received: got, change }],
+      };
+      void label;
+      await refreshTables();
+      setPaid({ receipt, change });
+      notify(navigator.onLine ? "Pembayaran berhasil." : "Offline: pembayaran disimpan dan dikirim saat online.");
+      if (getPrintPrefs().autoReceipt) printReceiptData(receipt).catch(() => notify("Cetak struk gagal.", false));
       resetOrder();
     } catch (e) {
       notify(e instanceof Error ? e.message : "Pembayaran gagal.", false);
@@ -295,6 +338,7 @@ export default function PosClient() {
   const pickable = tables.filter((t) => t.status === "available" || t.status === "occupied" || t.id === tableId);
 
   if (loading) return <p className="p-4 text-slate-500">Memuat kasir...</p>;
+  if (loadErr) return <p role="alert" className="rounded-xl bg-red-50 p-4 text-sm text-red-700">{loadErr}</p>;
 
   return (
     <div className="flex gap-4 md:h-[calc(100vh-110px)]">
@@ -512,7 +556,7 @@ export default function PosClient() {
             <h3 className="mt-2 text-lg font-semibold text-cocoa">Pembayaran berhasil</h3>
             {paid.change > 0 && <p className="mt-1 text-sm text-slate-600">Kembalian <b>{rupiah(paid.change)}</b></p>}
             <div className="mt-4 grid grid-cols-2 gap-2">
-              <button onClick={() => { printReceipt(paid.id).catch((e: unknown) => notify(e instanceof Error ? e.message : "Cetak gagal.", false)); }}
+              <button onClick={() => { printReceiptData(paid.receipt).catch((e: unknown) => notify(e instanceof Error ? e.message : "Cetak gagal.", false)); }}
                 className="h-12 rounded-xl bg-brand font-semibold text-white">Cetak Struk</button>
               <button onClick={() => setPaid(null)} className="h-12 rounded-xl bg-slate-100 font-semibold text-slate-700">Selesai</button>
             </div>

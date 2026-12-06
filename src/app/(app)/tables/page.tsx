@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Plus } from "lucide-react";
 import { supabase } from "@/lib/supabase/client";
 import { durasi, rupiah } from "@/lib/format";
+import { commitLocal, hasPending, listLocalOrders, loadTables, syncNow } from "@/lib/offline";
 
 type Status = "available" | "occupied" | "reserved" | "cleaning";
 type TableRow = { id: string; number: string; capacity: number; status: Status; occupied_since: string | null };
@@ -24,18 +25,23 @@ export default function TablesPage() {
   const [num, setNum] = useState("");
   const [cap, setCap] = useState("4");
   const [msg, setMsg] = useState("");
+  const [offline, setOffline] = useState(false);
 
   const load = useCallback(async () => {
-    const [t, o] = await Promise.all([
-      supabase.from("tables").select("id,number,capacity,status,occupied_since").order("number"),
-      supabase.from("orders").select("table_id,total").in("status", ["open", "held", "sent"]).not("table_id", "is", null),
-    ]);
-    setTables((t.data ?? []) as TableRow[]);
+    const r = await loadTables();
+    setTables(r.tables as TableRow[]);
     const sums: Record<string, number> = {};
-    ((o.data ?? []) as { table_id: string; total: number }[]).forEach((r) => {
-      sums[r.table_id] = (sums[r.table_id] ?? 0) + Number(r.total);
-    });
+    if (!r.offline) {
+      const { data } = await supabase.from("orders").select("table_id,total").in("status", ["open", "held", "sent"]).not("table_id", "is", null);
+      ((data ?? []) as { table_id: string; total: number }[]).forEach((x) => {
+        sums[x.table_id] = (sums[x.table_id] ?? 0) + Number(x.total);
+      });
+    }
+    for (const lo of await listLocalOrders()) {
+      if (lo.tableId && (r.offline || (await hasPending(lo.id)))) sums[lo.tableId] = lo.total;
+    }
     setTotals(sums);
+    setOffline(r.offline);
     setLoading(false);
   }, []);
 
@@ -56,7 +62,13 @@ export default function TablesPage() {
   }, [load]);
 
   async function setStatus(id: string, status: Status) {
-    await supabase.from("tables").update({ status, occupied_since: status === "occupied" ? new Date().toISOString() : null }).eq("id", id);
+    await commitLocal({
+      ops: [{
+        group: "misc:tables", kind: "update", table: "tables", match: { id },
+        patch: { status, occupied_since: status === "occupied" ? new Date().toISOString() : null },
+      }],
+    });
+    void syncNow();
     load();
   }
 
@@ -71,6 +83,7 @@ export default function TablesPage() {
 
   return (
     <div className="space-y-4">
+      {offline && <p className="rounded-xl bg-slate-200 p-3 text-sm text-slate-700">Mode offline: menampilkan data tersimpan di perangkat. Perubahan akan dikirim saat online.</p>}
       <div className="flex flex-wrap items-center gap-4 text-sm">
         {(Object.keys(STYLE) as Status[]).map((s) => (
           <span key={s} className="flex items-center gap-2"><i className={`h-3 w-3 rounded-full ${STYLE[s].dot}`} /> {STYLE[s].label}</span>

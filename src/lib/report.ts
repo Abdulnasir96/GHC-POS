@@ -49,7 +49,7 @@ export type Report = {
 };
 
 type OrderRow = {
-  id: string; order_no: string | null; subtotal: number; discount: number; tax: number; service: number; total: number; updated_at: string;
+  id: string; order_no: string | null; subtotal: number; discount: number; tax: number; service: number; total: number; updated_at: string; paid_at: string | null;
   order_items: { product_id: string | null; name: string; qty: number; unit_price: number }[];
   payments: { method: string; amount: number }[];
 };
@@ -72,9 +72,9 @@ export async function loadReport(period: Period, anchor: Date): Promise<Report> 
   const [orders, expenses, rec, ings] = await Promise.all([
     fetchAll<OrderRow>((a, b) =>
       supabase.from("orders")
-        .select("id,order_no,subtotal,discount,tax,service,total,updated_at,order_items(product_id,name,qty,unit_price),payments(method,amount)")
-        .eq("status", "paid").gte("updated_at", from.toISOString()).lt("updated_at", to.toISOString())
-        .order("updated_at").order("id").range(a, b)),
+        .select("id,order_no,subtotal,discount,tax,service,total,updated_at,paid_at,order_items(product_id,name,qty,unit_price),payments(method,amount)")
+        .eq("status", "paid").gte("paid_at", from.toISOString()).lt("paid_at", to.toISOString())
+        .order("paid_at").order("id").range(a, b)),
     fetchAll<ExpenseRow>((a, b) =>
       supabase.from("expenses").select("id,category,amount,note,spent_at")
         .gte("spent_at", ymd(from)).lt("spent_at", ymd(to)).order("spent_at").order("id").range(a, b)),
@@ -96,7 +96,7 @@ export async function loadReport(period: Period, anchor: Date): Promise<Report> 
   orders.forEach((o) => {
     const net = Number(o.subtotal) - Number(o.discount);
     sales += net; discount += Number(o.discount); tax += Number(o.tax); service += Number(o.service); gross += Number(o.total);
-    const dk = ymd(new Date(o.updated_at));
+    const dk = ymd(new Date(o.paid_at ?? o.updated_at));
     const d = days.get(dk) ?? { sales: 0, orders: 0 };
     days.set(dk, { sales: d.sales + net, orders: d.orders + 1 });
     o.order_items.forEach((i) => {
@@ -109,7 +109,7 @@ export async function loadReport(period: Period, anchor: Date): Promise<Report> 
       method.set(p.method, { count: m.count + 1, amount: m.amount + Number(p.amount) });
     });
     orderList.push({
-      no: o.order_no ?? "", time: new Date(o.updated_at).toLocaleString("id-ID"), subtotal: Number(o.subtotal),
+      no: o.order_no ?? "", time: new Date(o.paid_at ?? o.updated_at).toLocaleString("id-ID"), subtotal: Number(o.subtotal),
       discount: Number(o.discount), tax: Number(o.tax), service: Number(o.service), total: Number(o.total),
       method: o.payments.map((p) => METHOD_LABEL[p.method] ?? p.method).join(", "),
     });

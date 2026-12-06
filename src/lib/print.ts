@@ -254,3 +254,17 @@ export async function printTest(): Promise<void> {
     { t: row("Contoh item", "25.000", cols) }, { t: row("TOTAL", "Rp 25.000", cols), b: true }, hr(cols),
   ]]);
 }
+
+// ---------- Cetak dari data lokal (tanpa internet) ----------
+export async function printReceiptData(d: ReceiptData): Promise<void> {
+  await sendDocs((cols) => [receiptLines(d, cols)]);
+}
+
+export async function printKotInfo(orderNo: string, label: string, items: KotItem[]): Promise<void> {
+  const groups = (["kitchen", "bar"] as const)
+    .map((s) => ({ s, items: items.filter((i) => i.station === s) }))
+    .filter((g) => g.items.length > 0);
+  await sendDocs((cols) =>
+    groups.map((g) => kotLines({ orderNo, label, station: g.s, time: new Date(), items: g.items }, cols))
+  );
+}
