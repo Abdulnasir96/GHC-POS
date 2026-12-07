@@ -2,7 +2,7 @@
 const VERSION = "ghc-v1";
 const STATIC = VERSION + "-static";
 const PAGES = VERSION + "-pages";
-const PRECACHE = ["/logo.png", "/icon-192.png", "/offline.html", "/manifest.webmanifest"];
+const PRECACHE = ["/logo.png", "/logo-print-160.png", "/logo-print-224.png", "/icon-192.png", "/offline.html", "/manifest.webmanifest"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(

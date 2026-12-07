@@ -56,6 +56,23 @@ export default function PrinterSettings({ onClose }: { onClose?: () => void }) {
       </div>
 
       <label className="flex min-h-[44px] items-center justify-between rounded-xl bg-slate-50 px-3">
+        <span className="text-sm">Cetak logo di bagian atas struk</span>
+        <input type="checkbox" checked={p.logo} onChange={(e) => update({ logo: e.target.checked })} className="h-5 w-5" />
+      </label>
+      <label className="flex min-h-[44px] items-center justify-between rounded-xl bg-slate-50 px-3">
+        <span className="text-sm">Teks tebal (lebih jelas terbaca)</span>
+        <input type="checkbox" checked={p.bold} onChange={(e) => update({ bold: e.target.checked })} className="h-5 w-5" />
+      </label>
+      <div>
+        <label className="mb-1 block text-xs text-slate-500" htmlFor="cols">Lebar teks per baris</label>
+        <select id="cols" value={p.cols} onChange={(e) => update({ cols: Number(e.target.value) })} className="h-11 w-full rounded-xl border border-slate-300 px-3">
+          <option value={0}>Otomatis</option>
+          {[20, 24, 26, 28, 30, 32, 36, 40, 42, 48].map((n) => <option key={n} value={n}>{n} kolom</option>)}
+        </select>
+        <p className="mt-1 text-xs text-slate-500">Jika sisi kanan struk terpotong, pilih angka yang lebih kecil lalu tekan Tes cetak.</p>
+      </div>
+
+      <label className="flex min-h-[44px] items-center justify-between rounded-xl bg-slate-50 px-3">
         <span className="text-sm">Cetak KOT otomatis saat kirim ke dapur</span>
         <input type="checkbox" checked={p.autoKot} onChange={(e) => update({ autoKot: e.target.checked })} className="h-5 w-5" />
       </label>
