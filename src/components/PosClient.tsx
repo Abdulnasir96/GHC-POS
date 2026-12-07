@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Minus, Plus, Search, ShoppingBag, Trash2, X } from "lucide-react";
 import { supabase } from "@/lib/supabase/client";
@@ -344,7 +345,10 @@ export default function PosClient() {
     <div className="flex gap-4 md:h-[calc(100vh-110px)]">
       {/* Daftar menu */}
       <section className="flex min-w-0 flex-1 flex-col gap-3">
-        <div className="flex justify-end"><PrinterButton /></div>
+        <div className="flex justify-end gap-2">
+          <Link href="/history" className="flex h-11 items-center rounded-xl bg-white px-3 text-sm font-medium text-slate-600 shadow-sm">Riwayat</Link>
+          <PrinterButton />
+        </div>
         <div className="relative">
           <Search size={18} className="absolute left-3 top-3.5 text-slate-400" />
           <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Cari menu..."

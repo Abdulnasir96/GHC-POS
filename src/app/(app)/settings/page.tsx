@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase/client";
 import PrinterSettings from "@/components/PrinterSettings";
+import BackupPanel from "@/components/BackupPanel";
 
 type S = {
   restaurant_name: string; address: string; phone: string; receipt_footer: string;
@@ -63,7 +64,10 @@ export default function SettingsPage() {
         {msg && <p role="status" className={`rounded-xl p-3 text-sm ${msg.ok ? "bg-emerald-50 text-emerald-700" : "bg-red-50 text-red-700"}`}>{msg.text}</p>}
         <button disabled={busy} className="h-12 w-full rounded-xl bg-accent font-semibold text-white disabled:opacity-60">{busy ? "Menyimpan..." : "Simpan"}</button>
       </form>
-      <div className="rounded-card bg-white p-5 shadow-sm"><PrinterSettings /></div>
+      <div className="space-y-4">
+        <div className="rounded-card bg-white p-5 shadow-sm"><PrinterSettings /></div>
+        <BackupPanel />
+      </div>
     </div>
   );
 }
