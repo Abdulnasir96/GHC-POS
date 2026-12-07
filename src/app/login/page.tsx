@@ -6,7 +6,7 @@ import { supabase } from "@/lib/supabase/client";
 import ThemeToggle from "@/components/ThemeToggle";
 
 // Supabase Auth memakai email; username dipetakan ke email internal.
-const toEmail = (u: string) => `${u.trim().toLowerCase()}@ghcpos.local`;
+const toEmail = (u: string) => (u.includes("@") ? u.trim().toLowerCase() : `${u.trim().toLowerCase()}@ghcpos.local`);
 
 export default function LoginPage() {
   const router = useRouter();
@@ -41,7 +41,7 @@ export default function LoginPage() {
           <h1 className="mt-2 text-xl font-bold text-cocoa">GHC POS</h1>
           <p className="text-sm text-slate-500">Masuk untuk melanjutkan</p>
         </div>
-        <label className="mb-1 block text-sm font-medium text-slate-700" htmlFor="u">Username</label>
+        <label className="mb-1 block text-sm font-medium text-slate-700" htmlFor="u">Username atau email</label>
         <input id="u" value={username} onChange={(e) => setUsername(e.target.value)} autoCapitalize="none" autoComplete="username"
           required className="mb-4 h-12 w-full rounded-xl border border-slate-300 px-3 outline-none focus:border-brand" />
         <label className="mb-1 block text-sm font-medium text-slate-700" htmlFor="p">Password</label>
