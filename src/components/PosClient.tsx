@@ -19,6 +19,17 @@ type ServerOrder = {
   order_items: { id: string; product_id: string | null; name: string; qty: number; unit_price: number; note: string | null }[];
 };
 
+function catEmoji(name: string, kind: "food" | "drink"): string {
+  const n = name.toLowerCase();
+  const map: [RegExp, string][] = [
+    [/nasi/, "🍚"], [/bakmi|ramen|mie/, "🍜"], [/ayam/, "🍗"], [/sate|bakar/, "🍢"], [/burger/, "🍔"], [/pizza/, "🍕"],
+    [/kopi|coffee/, "☕"], [/teh|tea/, "🍵"], [/jus|juice/, "🧃"], [/camil|snack|goreng/, "🍟"],
+    [/dessert|kue|manis|cake/, "🍰"], [/minum|drink|beverage|es\b/, "🥤"], [/makan|food/, "🍽️"],
+  ];
+  for (const [re, e] of map) if (re.test(n)) return e;
+  return kind === "drink" ? "🥤" : "🍽️";
+}
+
 const TYPES: { key: OrderType; label: string }[] = [
   { key: "dine_in", label: "Dine-in" },
   { key: "takeaway", label: "Takeaway" },
@@ -342,7 +353,7 @@ export default function PosClient() {
   if (loadErr) return <p role="alert" className="rounded-xl bg-red-50 p-4 text-sm text-red-700">{loadErr}</p>;
 
   return (
-    <div className="flex gap-4 md:h-[calc(100vh-110px)]">
+    <div className="flex gap-5 md:h-[calc(100vh-110px)]">
       {/* Daftar menu */}
       <section className="flex min-w-0 flex-1 flex-col gap-3">
         <div className="flex justify-end gap-2">
@@ -350,37 +361,38 @@ export default function PosClient() {
           <PrinterButton />
         </div>
         <div className="relative">
-          <Search size={18} className="absolute left-3 top-3.5 text-slate-400" />
+          <Search size={18} className="absolute left-4 top-3.5 text-slate-400" />
           <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Cari menu..."
-            className="h-12 w-full rounded-xl border border-slate-200 bg-white pl-10 pr-3 outline-none focus:border-brand" />
+            className="h-12 w-full rounded-full border border-slate-200 bg-white pl-11 pr-4 outline-none focus:border-brand" />
         </div>
-        <div className="flex gap-2 overflow-x-auto pb-1">
-          {[{ id: "all", name: "Semua" }, ...categories].map((c) => (
-            <button key={c.id} onClick={() => setActiveCat(c.id)}
-              className={`min-h-[44px] shrink-0 rounded-xl px-4 text-sm font-medium ${activeCat === c.id ? "bg-brand text-white" : "bg-white text-slate-600"}`}>
-              {c.name}
+        <div className="flex gap-4 overflow-x-auto pb-2 pt-1">
+          {[{ id: "all", name: "Semua", kind: "food" as const }, ...categories].map((c) => (
+            <button key={c.id} onClick={() => setActiveCat(c.id)} className="flex shrink-0 flex-col items-center gap-1.5">
+              <span className={`flex h-14 w-14 items-center justify-center rounded-full text-2xl shadow-sm transition ${activeCat === c.id ? "bg-brand-soft ring-2 ring-brand" : "bg-white"}`}>
+                {c.id === "all" ? "⭐" : catEmoji(c.name, c.kind)}
+              </span>
+              <span className={`max-w-[72px] truncate text-xs font-medium ${activeCat === c.id ? "text-brand" : "text-slate-500"}`}>{c.name}</span>
             </button>
           ))}
         </div>
         {products.length === 0 ? (
           <p className="rounded-card bg-white p-8 text-center text-slate-500">Belum ada menu. Jalankan stage4.sql atau tambahkan produk.</p>
         ) : (
-          <div className="grid flex-1 grid-cols-2 content-start gap-3 overflow-y-auto pb-24 sm:grid-cols-3 xl:grid-cols-4 md:pb-2">
+          <div className="grid flex-1 grid-cols-2 content-start gap-x-3 gap-y-14 overflow-y-auto px-1 pb-28 pt-12 sm:grid-cols-3 xl:grid-cols-4 md:pb-4">
             {visible.map((p) => (
               <button key={p.id} onClick={() => add(p)}
-                className="flex flex-col overflow-hidden rounded-card bg-white text-left shadow-sm active:scale-[0.98]">
-                {p.image_url ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={p.image_url} alt={p.name} className="h-24 w-full object-cover" />
-                ) : (
-                  <div className="flex h-24 items-center justify-center bg-brand-soft text-3xl font-bold text-brand-dark">
-                    {p.name.charAt(0)}
-                  </div>
-                )}
-                <div className="p-3">
-                  <p className="line-clamp-2 text-sm font-medium text-slate-800">{p.name}</p>
-                  <p className="mt-1 text-sm font-bold text-cocoa">{rupiah(p.price)}</p>
-                </div>
+                className="relative flex flex-col items-center rounded-3xl bg-white px-3 pb-3 pt-14 text-center shadow-sm transition active:scale-[0.97]">
+                <span className="absolute -top-10 flex h-24 w-24 items-center justify-center overflow-hidden rounded-full bg-brand-soft text-4xl font-bold text-brand shadow-lg ring-4 ring-surface">
+                  {p.image_url ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={p.image_url} alt={p.name} className="h-full w-full object-cover" />
+                  ) : (
+                    p.name.charAt(0)
+                  )}
+                </span>
+                <p className="line-clamp-2 min-h-[2.5rem] text-sm font-semibold text-slate-800">{p.name}</p>
+                <p className="mt-1 text-base font-bold text-cocoa">{rupiah(p.price)}</p>
+                <span className="mt-2 flex h-8 w-8 items-center justify-center rounded-full bg-brand text-white shadow"><Plus size={16} /></span>
               </button>
             ))}
           </div>
@@ -395,22 +407,25 @@ export default function PosClient() {
       </button>
 
       {/* Keranjang */}
-      <aside className={`${showCart ? "fixed inset-0 z-30 flex" : "hidden"} flex-col bg-white p-4 md:static md:flex md:w-96 md:shrink-0 md:rounded-card md:shadow-sm`}>
-        <div className="mb-3 flex items-center justify-between">
-          <h2 className="text-lg font-semibold text-cocoa">Pesanan</h2>
+      <aside className={`${showCart ? "fixed inset-0 z-30 flex" : "hidden"} flex-col bg-white p-5 md:static md:flex md:w-96 md:shrink-0 md:rounded-[28px] md:shadow-sm`}>
+        <div className="mb-4 flex items-center justify-between">
+          <div>
+            <h2 className="text-lg font-semibold text-cocoa">Pesanan</h2>
+            <p className="text-xs text-slate-500">{tableLabel()}</p>
+          </div>
           <button onClick={() => setShowCart(false)} className="rounded-lg p-2 text-slate-500 md:hidden" aria-label="Tutup"><X /></button>
         </div>
-        <div className="mb-3 grid grid-cols-3 gap-2">
+        <div className="mb-3 grid grid-cols-3 rounded-full bg-slate-100 p-1">
           {TYPES.map((t) => (
             <button key={t.key} onClick={() => setType(t.key)}
-              className={`min-h-[44px] rounded-xl text-sm font-medium ${type === t.key ? "bg-brand text-white" : "bg-slate-100 text-slate-600"}`}>
+              className={`min-h-[40px] rounded-full text-sm font-medium transition ${type === t.key ? "bg-brand text-white shadow" : "text-slate-500"}`}>
               {t.label}
             </button>
           ))}
         </div>
         {type === "dine_in" && (
           <select value={tableId ?? ""} onChange={(e) => chooseTable(e.target.value)}
-            className="mb-3 h-12 rounded-xl border border-slate-200 bg-white px-3">
+            className="mb-3 h-12 rounded-full border border-slate-200 bg-white px-4">
             <option value="">Pilih meja...</option>
             {pickable.map((t) => (
               <option key={t.id} value={t.id}>Meja {t.number}{t.status === "occupied" ? " (terisi)" : ""}</option>
@@ -420,7 +435,7 @@ export default function PosClient() {
         <div className="flex-1 space-y-3 overflow-y-auto">
           {cart.length === 0 && <p className="py-10 text-center text-sm text-slate-400">Belum ada item. Ketuk menu untuk menambah.</p>}
           {cart.map((i) => (
-            <div key={i.id} className="rounded-xl border border-slate-100 p-3">
+            <div key={i.id} className="rounded-2xl bg-slate-50 p-3">
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
                   <p className="truncate text-sm font-medium">{i.name} {i.sent && <span className="text-xs text-emerald-600">✓ dapur</span>}</p>
@@ -433,9 +448,9 @@ export default function PosClient() {
               ) : (
                 <>
                   <div className="mt-2 flex items-center gap-2">
-                    <button onClick={() => changeQty(i.id, -1)} className="flex h-9 w-9 items-center justify-center rounded-lg bg-slate-100" aria-label="Kurangi"><Minus size={16} /></button>
+                    <button onClick={() => changeQty(i.id, -1)} className="flex h-9 w-9 items-center justify-center rounded-full bg-white" aria-label="Kurangi"><Minus size={16} /></button>
                     <span className="w-8 text-center font-semibold">{i.qty}</span>
-                    <button onClick={() => changeQty(i.id, 1)} className="flex h-9 w-9 items-center justify-center rounded-lg bg-slate-100" aria-label="Tambah"><Plus size={16} /></button>
+                    <button onClick={() => changeQty(i.id, 1)} className="flex h-9 w-9 items-center justify-center rounded-full bg-white" aria-label="Tambah"><Plus size={16} /></button>
                     <button onClick={() => changeQty(i.id, -i.qty)} className="ml-auto text-red-500" aria-label="Hapus"><Trash2 size={18} /></button>
                   </div>
                   <input value={i.note} onChange={(e) => setNote(i.id, e.target.value)} placeholder="Catatan (mis. tanpa pedas)"
@@ -445,7 +460,11 @@ export default function PosClient() {
             </div>
           ))}
         </div>
-        <div className="mt-3 space-y-1 border-t border-slate-100 pt-3 text-sm">
+        <div className="relative my-4 border-t-2 border-dashed border-slate-200">
+          <span className="absolute -left-7 -top-3 h-6 w-6 rounded-full bg-surface" />
+          <span className="absolute -right-7 -top-3 h-6 w-6 rounded-full bg-surface" />
+        </div>
+        <div className="space-y-1 text-sm">
           <div className="flex justify-between"><span>Subtotal</span><span>{rupiah(subtotal)}</span></div>
           <div className="flex items-center justify-between">
             <span>Diskon (Rp)</span>
@@ -458,9 +477,9 @@ export default function PosClient() {
         </div>
         <div className="mt-3 grid grid-cols-2 gap-2">
           <button onClick={sendToKitchen} disabled={busy || cart.length === 0}
-            className="h-12 rounded-xl bg-brand font-semibold text-white disabled:opacity-50">Kirim ke Dapur</button>
+            className="h-12 rounded-full bg-cocoa font-semibold text-white disabled:opacity-50">Kirim ke Dapur</button>
           <button onClick={() => { setReceived(total); setPayOpen(true); }} disabled={busy || cart.length === 0}
-            className="h-12 rounded-xl bg-accent font-semibold text-white disabled:opacity-50">Bayar</button>
+            className="h-12 rounded-full bg-accent font-semibold text-white disabled:opacity-50">Bayar</button>
         </div>
       </aside>
 

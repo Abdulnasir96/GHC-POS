@@ -21,21 +21,25 @@ export default function Sidebar({ role = "staff" }: { role?: string }) {
   const path = usePathname();
   const items = NAV.filter((n) => role === "admin" || !n.admin);
   return (
-    <aside className="hidden w-60 shrink-0 flex-col bg-brand p-4 text-white md:flex">
-      <div className="mb-6 flex items-center gap-3 rounded-card bg-white p-3">
-        <Image src="/logo.png" alt="GH Corner" width={44} height={44} priority />
+    <aside className="sticky top-0 hidden h-screen w-60 shrink-0 flex-col bg-white py-6 pl-3 md:flex">
+      <div className="mb-8 flex items-center gap-3 pl-2 pr-4">
+        <span className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-2xl p-1" style={{ background: "#fff" }}>
+          <Image src="/logo.png" alt="GH Corner" width={48} height={48} priority className="h-full w-full object-contain" />
+        </span>
         <div className="leading-tight">
           <p className="font-bold text-cocoa">GH Corner</p>
-          <p className="text-xs text-cocoa/70">GHC POS</p>
+          <p className="text-xs text-slate-500">GHC POS</p>
         </div>
       </div>
-      <nav className="flex flex-1 flex-col gap-1">
+      <nav className="flex flex-1 flex-col gap-1 overflow-y-auto">
         {items.map(({ href, label, icon: Icon }) => {
           const active = path?.startsWith(href);
           return (
-            <Link key={href} href={href}
-              className={`flex min-h-[44px] items-center gap-3 rounded-xl px-3 text-sm font-medium transition-colors ${active ? "bg-white text-brand-dark" : "hover:bg-white/15"}`}>
-              <Icon size={18} /> {label}
+            <Link key={href} href={href} aria-current={active ? "page" : undefined}
+              className={`flex min-h-[48px] items-center gap-3 pl-5 text-sm font-medium transition-colors ${
+                active ? "rounded-l-full bg-surface pr-4 text-brand" : "mr-3 rounded-full pr-4 text-slate-500 hover:bg-slate-100 hover:text-cocoa"
+              }`}>
+              <Icon size={20} /> {label}
             </Link>
           );
         })}

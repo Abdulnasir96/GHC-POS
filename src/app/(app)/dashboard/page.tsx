@@ -11,7 +11,9 @@ type Ing = { id: string; name: string; unit: string; stock: number; min_stock: n
 type Move = { id: string; type: string; qty: number; created_at: string; ingredients: { name: string; unit: string } | null };
 type Data = { d: Report; w: Report; m: Report; ings: Ing[]; moves: Move[]; tablesTotal: number; tablesBusy: number };
 
-const COLORS = ["#5FB5C1", "#F5A93A", "#7A4A25", "#94A3B8", "#10B981"];
+const COLORS = ["#E8453C", "#F5A93A", "#7C8CF8", "#34D399", "#94A3B8"];
+const TICK = { fontSize: 11, fill: "#9CA3AF" };
+const TIP = { contentStyle: { background: "#2A2A2D", border: "none", borderRadius: 12, color: "#fff" }, itemStyle: { color: "#fff" }, labelStyle: { color: "#fff" } };
 const MOVE_LABEL: Record<string, string> = { in: "Masuk", out: "Keluar", waste: "Waste", adjust: "Koreksi", sale: "Terjual" };
 const num = (n: number) => n.toLocaleString("id-ID", { maximumFractionDigits: 3 });
 const short = (v: number) => (v >= 1e6 ? `${(v / 1e6).toFixed(1)}jt` : v >= 1e3 ? `${Math.round(v / 1e3)}rb` : String(v));
@@ -124,10 +126,10 @@ export default function DashboardPage() {
           <div className="h-56">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={chart}>
-                <XAxis dataKey="label" tick={{ fontSize: 11 }} interval={mode === "month" ? 2 : 0} />
-                <YAxis tick={{ fontSize: 11 }} width={40} tickFormatter={(v: number) => short(v)} />
-                <Tooltip formatter={(v) => rupiah(Number(v))} />
-                <Bar dataKey="sales" name="Penjualan" fill="#5FB5C1" radius={[4, 4, 0, 0]} />
+                <XAxis dataKey="label" tick={TICK} axisLine={false} tickLine={false} interval={mode === "month" ? 2 : 0} />
+                <YAxis tick={TICK} axisLine={false} tickLine={false} width={40} tickFormatter={(v: number) => short(v)} />
+                <Tooltip {...TIP} formatter={(v) => rupiah(Number(v))} />
+                <Bar dataKey="sales" name="Penjualan" fill="#E8453C" radius={[8, 8, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -143,7 +145,7 @@ export default function DashboardPage() {
                     <Pie data={pie} dataKey="value" nameKey="name" innerRadius={40} outerRadius={70}>
                       {pie.map((_, i) => <Cell key={i} fill={COLORS[i % COLORS.length]} />)}
                     </Pie>
-                    <Tooltip formatter={(v) => rupiah(Number(v))} />
+                    <Tooltip {...TIP} formatter={(v) => rupiah(Number(v))} />
                   </PieChart>
                 </ResponsiveContainer>
               </div>
