@@ -366,7 +366,7 @@ export default function PosClient() {
             className="h-12 w-full rounded-full border border-slate-200 bg-white pl-11 pr-4 outline-none focus:border-brand" />
         </div>
         <div className="flex gap-4 overflow-x-auto pb-2 pt-1">
-          {[{ id: "all", name: "Semua", kind: "food" as const }, ...categories].map((c) => (
+          {[{ id: "all", name: "Semua", kind: "food" as const }, ...categories.filter((c) => products.some((p) => p.category_id === c.id))].map((c) => (
             <button key={c.id} onClick={() => setActiveCat(c.id)} className="flex shrink-0 flex-col items-center gap-1.5">
               <span className={`flex h-14 w-14 items-center justify-center rounded-full text-2xl shadow-sm transition ${activeCat === c.id ? "bg-brand-soft ring-2 ring-brand" : "bg-white"}`}>
                 {c.id === "all" ? "⭐" : catEmoji(c.name, c.kind)}

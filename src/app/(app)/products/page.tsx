@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Camera, Plus, Trash2, X } from "lucide-react";
 import { supabase } from "@/lib/supabase/client";
 import { rupiah } from "@/lib/format";
+import MenuImport from "@/components/MenuImport";
 
 type Category = { id: string; name: string; kind: "food" | "drink" };
 type Product = { id: string; category_id: string | null; name: string; price: number; image_url: string | null; is_active: boolean };
@@ -170,7 +171,10 @@ export default function ProductsPage() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2">
         <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Cari menu..." className={`${field} max-w-xs bg-white`} />
-        <button onClick={() => setForm({ ...EMPTY })} className="ml-auto flex h-11 items-center gap-1 rounded-xl bg-brand px-4 font-medium text-white"><Plus size={16} /> Tambah menu</button>
+        <div className="ml-auto flex gap-2">
+          <MenuImport onDone={load} />
+          <button onClick={() => setForm({ ...EMPTY })} className="flex h-11 items-center gap-1 rounded-xl bg-brand px-4 font-medium text-white"><Plus size={16} /> Tambah menu</button>
+        </div>
       </div>
       {msg && <p role="status" className={`rounded-xl p-3 text-sm ${msg.ok ? "bg-emerald-50 text-emerald-700" : "bg-red-50 text-red-700"}`}>{msg.text}</p>}
 
