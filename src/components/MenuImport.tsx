@@ -4,7 +4,16 @@ import { FileSpreadsheet, X } from "lucide-react";
 import { supabase } from "@/lib/supabase/client";
 import { parseMenu, type ParsedMenu } from "@/lib/menuImport";
 
-const SAMPLE_NAMES = ["Nasi Goreng", "Mie Goreng", "Ayam Bakar", "Es Teh", "Kopi Susu", "Jus Jeruk", "Kentang Goreng", "Pisang Goreng"];
+
+// Memuat pembaca Excel; diulang otomatis jika unduhan potongan kode gagal (sinyal lemah).
+async function loadXlsx() {
+  let last: unknown;
+  for (let i = 0; i < 3; i++) {
+    try { return await import("xlsx"); }
+    catch (e) { last = e; await new Promise((r) => setTimeout(r, 1200 * (i + 1))); }
+  }
+  throw last instanceof Error ? last : new Error("Pembaca Excel gagal dimuat.");
+}
 
 async function inChunks<T>(items: T[], size: number, fn: (chunk: T[]) => Promise<void>) {
   for (let i = 0; i < items.length; i += size) await fn(items.slice(i, i + size));
@@ -14,7 +23,7 @@ export default function MenuImport({ onDone }: { onDone: () => void }) {
   const [open, setOpen] = useState(false);
   const [menu, setMenu] = useState<ParsedMenu | null>(null);
   const [fileName, setFileName] = useState("");
-  const [hideSamples, setHideSamples] = useState(true);
+  const [hideOthers, setHideOthers] = useState(true);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("");
   const [err, setErr] = useState("");
@@ -22,11 +31,23 @@ export default function MenuImport({ onDone }: { onDone: () => void }) {
 
   function reset() { setMenu(null); setFileName(""); setStatus(""); setErr(""); setDone(""); }
 
+  async function loadBundled() {
+    reset();
+    setFileName("Daftar menu GH Corner (sudah disiapkan)");
+    try {
+      const res = await fetch("/menu-gh-corner.json", { cache: "no-store" });
+      if (!res.ok) throw new Error("Daftar menu bawaan tidak ditemukan. Pastikan pembaruan sudah selesai dipasang.");
+      setMenu((await res.json()) as ParsedMenu);
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Daftar menu gagal dimuat.");
+    }
+  }
+
   async function pick(file: File) {
     reset();
     setFileName(file.name);
     try {
-      const XLSX = await import("xlsx");
+      const XLSX = await loadXlsx();
       const wb = XLSX.read(await file.arrayBuffer(), { type: "array" });
       const ws = wb.Sheets[wb.SheetNames[0]];
       const rows = XLSX.utils.sheet_to_json<unknown[]>(ws, { header: 1, defval: null }) as unknown[][];
@@ -79,14 +100,22 @@ export default function MenuImport({ onDone }: { onDone: () => void }) {
         if (error) throw new Error(error.message);
       });
 
-      if (hideSamples) {
-        setStatus("Menyembunyikan menu contoh...");
-        const { error } = await supabase.from("products").update({ is_active: false }).is("sku", null).in("name", SAMPLE_NAMES);
-        if (error) throw new Error(error.message);
+      let hidden = 0;
+      if (hideOthers) {
+        setStatus("Menyembunyikan menu lama...");
+        const keep = new Set(skuId.values());
+        const { data: all, error: ea } = await supabase.from("products").select("id,is_active");
+        if (ea) throw new Error(ea.message);
+        const old = ((all ?? []) as { id: string; is_active: boolean }[]).filter((p) => p.is_active && !keep.has(p.id)).map((p) => p.id);
+        hidden = old.length;
+        await inChunks(old, 50, async (chunk) => {
+          const { error } = await supabase.from("products").update({ is_active: false }).in("id", chunk);
+          if (error) throw new Error(error.message);
+        });
       }
 
       setStatus("");
-      setDone(`Selesai: ${menu.products.length} menu dan ${vrows.length} variasi tersimpan di ${menu.categories.length} kategori.`);
+      setDone(`Selesai: ${menu.products.length} menu dan ${vrows.length} variasi tersimpan di ${menu.categories.length} kategori.${hidden > 0 ? ` ${hidden} menu lama disembunyikan.` : ""}`);
       onDone();
     } catch (e) {
       setErr(e instanceof Error ? e.message : "Impor gagal.");
@@ -115,12 +144,20 @@ export default function MenuImport({ onDone }: { onDone: () => void }) {
               tanpa menghapus foto dan resep.
             </p>
 
-            <label className="mt-3 flex h-12 cursor-pointer items-center justify-center rounded-xl bg-brand font-semibold text-white">
-              {fileName ? "Pilih file lain" : "Pilih file Excel"}
+            <button onClick={loadBundled} disabled={busy} className="mt-3 h-12 w-full rounded-xl bg-brand font-semibold text-white disabled:opacity-60">Pakai daftar menu GH Corner</button>
+            <label className="mt-2 flex h-12 cursor-pointer items-center justify-center rounded-xl bg-slate-100 font-semibold text-slate-700">
+              Atau pilih file Excel lain
               <input type="file" accept=".xlsx,.xls,.csv" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) pick(f); e.target.value = ""; }} />
             </label>
             {fileName && <p className="mt-2 truncate text-sm text-slate-600">{fileName}</p>}
-            {err && <p role="alert" className="mt-3 rounded-xl bg-red-50 p-3 text-sm text-red-700">{err}</p>}
+            {err && (
+              <div role="alert" className="mt-3 space-y-2 rounded-xl bg-red-50 p-3 text-sm text-red-700">
+                <p>{err}</p>
+                {/chunk|loading|dynamically/i.test(err) && (
+                  <button onClick={() => window.location.reload()} className="h-10 w-full rounded-lg bg-red-100 font-medium">Muat ulang halaman</button>
+                )}
+              </div>
+            )}
 
             {menu && !done && (
               <div className="mt-4 space-y-3">
@@ -143,8 +180,8 @@ export default function MenuImport({ onDone }: { onDone: () => void }) {
                   </ul>
                 )}
                 <label className="flex items-start gap-2 text-sm">
-                  <input type="checkbox" checked={hideSamples} onChange={(e) => setHideSamples(e.target.checked)} className="mt-0.5 h-5 w-5" />
-                  <span>Sembunyikan menu contoh bawaan (Nasi Goreng, Mie Goreng, Ayam Bakar, Es Teh, Kopi Susu, Jus Jeruk, Kentang Goreng, Pisang Goreng)</span>
+                  <input type="checkbox" checked={hideOthers} onChange={(e) => setHideOthers(e.target.checked)} className="mt-0.5 h-5 w-5" />
+                  <span>Sembunyikan menu lama yang tidak ada di daftar ini (menu contoh dan menu yang pernah dibuat manual). Tidak dihapus, bisa diaktifkan lagi lewat tombol Aktifkan.</span>
                 </label>
                 <button onClick={run} disabled={busy} className="h-12 w-full rounded-xl bg-accent font-semibold text-white disabled:opacity-60">
                   {busy ? status || "Memproses..." : "Impor sekarang"}
