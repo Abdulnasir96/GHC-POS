@@ -1,11 +1,11 @@
 import { supabase } from "@/lib/supabase/client";
 
 export type Line = { t: string; a?: "l" | "c" | "r"; b?: boolean; big?: boolean; logo?: boolean };
-export type PrintPrefs = { method: "browser" | "rawbt" | "ble"; width: 58 | 80; autoKot: boolean; autoReceipt: boolean; logo: boolean; bold: boolean; cols: number };
+export type PrintPrefs = { method: "browser" | "rawbt" | "ble"; width: 58 | 80; autoKot: boolean; autoReceipt: boolean; logo: boolean; bold: boolean; cols: number; areaMm: number };
 export type KotItem = { name: string; qty: number; note: string; station: "kitchen" | "bar" };
 
 const KEY = "ghc_print_prefs";
-export const DEFAULT_PREFS: PrintPrefs = { method: "browser", width: 58, autoKot: false, autoReceipt: false, logo: true, bold: true, cols: 0 };
+export const DEFAULT_PREFS: PrintPrefs = { method: "browser", width: 58, autoKot: false, autoReceipt: false, logo: true, bold: true, cols: 0, areaMm: 0 };
 // Jumlah kolom teks per baris. Cetak lewat browser memakai area cetak yang lebih sempit, jadi kolomnya lebih sedikit.
 export const colsFor = (w: number, method: PrintPrefs["method"] = "rawbt", custom = 0): number =>
   custom > 0 ? custom : method === "browser" ? (w === 80 ? 36 : 24) : w === 80 ? 48 : 32;
@@ -182,11 +182,12 @@ function toBase64(bytes: number[]): string {
 
 // ---------- Cetak lewat browser ----------
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-async function printHtml(docs: Line[][], cols: number, width: number, bold: boolean): Promise<void> {
-  const widthMm = width === 80 ? 72 : 48; // area cetak efektif
+async function printHtml(docs: Line[][], cols: number, width: number, bold: boolean, areaMm: number): Promise<void> {
+  // Area cetak dibuat lebih sempit dari kertas karena kebanyakan printer tidak mencetak sampai tepi kertas.
+  const widthMm = areaMm > 0 ? areaMm : width === 80 ? 66 : 44;
   const px = (widthMm * 96) / 25.4;
   const font = Math.min(14, Math.floor((px / (cols * 0.6)) * 10) / 10);
-  const logoMm = width === 80 ? 30 : 26;
+  const logoMm = Math.min(width === 80 ? 30 : 26, Math.round(widthMm * 0.6));
   const body = docs.map((lines) =>
     `<div class="doc">${lines.map((l) => {
       if (l.logo) return `<div style="text-align:center"><img src="${location.origin}/logo-print-224.png" style="width:${logoMm}mm;display:block;margin:0 auto 2mm" alt=""></div>`;
@@ -259,7 +260,7 @@ export async function sendDocs(build: (cols: number) => Line[][]): Promise<void>
   let docs = build(cols);
   if (!p.logo) docs = docs.map((d) => d.filter((l) => !l.logo));
   if (docs.length === 0) return;
-  if (p.method === "browser") { await printHtml(docs, cols, p.width, p.bold); return; }
+  if (p.method === "browser") { await printHtml(docs, cols, p.width, p.bold, p.areaMm); return; }
   const wantsLogo = p.logo && docs.some((d) => d.some((l) => l.logo));
   const logo = wantsLogo ? await logoRaster(p.width) : null;
   const bytes: number[] = [];
@@ -328,7 +329,14 @@ export async function printTest(): Promise<void> {
     subtotal: 56000, discount: 0, tax: 5600, service: 0, total: 61600, taxPct: 10, servicePct: 0,
     payments: [{ method: "cash", amount: 61600, received: 70000, change: 8400 }],
   };
-  await sendDocs((cols) => [receiptLines(d, cols)]);
+  // Di bawah contoh struk dicetak penggaris lebar: tanda < dan > harus tercetak utuh.
+  await sendDocs((cols) => {
+    const doc = receiptLines(d, cols);
+    doc.push({ t: `TES LEBAR (${cols} kolom)`, a: "c", b: true });
+    doc.push({ t: "<" + "-".repeat(Math.max(0, cols - 2)) + ">" });
+    doc.push({ t: "1234567890".repeat(6).slice(0, cols) });
+    return [doc];
+  });
 }
 
 // ---------- Cetak dari data lokal (tanpa internet) ----------

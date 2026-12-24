@@ -69,7 +69,15 @@ export default function PrinterSettings({ onClose }: { onClose?: () => void }) {
           <option value={0}>Otomatis</option>
           {[20, 24, 26, 28, 30, 32, 36, 40, 42, 48].map((n) => <option key={n} value={n}>{n} kolom</option>)}
         </select>
-        <p className="mt-1 text-xs text-slate-500">Jika sisi kanan struk terpotong, pilih angka yang lebih kecil lalu tekan Tes cetak.</p>
+        <p className="mt-1 text-xs text-slate-500">Mengatur ukuran huruf. Angka lebih kecil berarti huruf lebih besar. Untuk printer RawBT/Bluetooth, angka ini juga menentukan lebar baris.</p>
+      </div>
+      <div>
+        <label className="mb-1 block text-xs text-slate-500" htmlFor="area">Lebar area cetak (metode Browser)</label>
+        <select id="area" value={p.areaMm} onChange={(e) => update({ areaMm: Number(e.target.value) })} className="h-11 w-full rounded-xl border border-slate-300 px-3">
+          <option value={0}>Otomatis ({p.width === 80 ? 66 : 44} mm)</option>
+          {[36, 40, 42, 44, 46, 48, 52, 56, 60, 62, 64, 66, 68, 70, 72].map((n) => <option key={n} value={n}>{n} mm</option>)}
+        </select>
+        <p className="mt-1 text-xs text-slate-500">Jika sisi kanan atau kiri struk masih terpotong, pilih angka lebih kecil lalu tekan Tes cetak. Di baris &quot;TES LEBAR&quot;, tanda &lt; dan &gt; harus tercetak utuh.</p>
       </div>
 
       <label className="flex min-h-[44px] items-center justify-between rounded-xl bg-slate-50 px-3">
