@@ -169,6 +169,16 @@ export default function PosClient() {
     return products.filter((p) => (activeCat === "all" || p.category_id === activeCat) && p.name.toLowerCase().includes(q));
   }, [products, activeCat, query]);
 
+  // Menu dikelompokkan per kategori (tiap kategori punya judul sendiri)
+  const groups = useMemo(() => {
+    const list = categories
+      .map((c) => ({ id: c.id, name: c.name, emoji: catEmoji(c.name, c.kind), items: visible.filter((p) => p.category_id === c.id) }))
+      .filter((g) => g.items.length > 0);
+    const other = visible.filter((p) => !p.category_id || !categories.some((c) => c.id === p.category_id));
+    if (other.length > 0) list.push({ id: "other", name: "Lainnya", emoji: "🍽️", items: other });
+    return list;
+  }, [categories, visible]);
+
   const subtotal = cart.reduce((s, i) => s + i.price * i.qty, 0);
   const disc = Math.min(Math.max(discount, 0), subtotal);
   const base = subtotal - disc;
@@ -353,7 +363,7 @@ export default function PosClient() {
   if (loadErr) return <p role="alert" className="rounded-xl bg-red-50 p-4 text-sm text-red-700">{loadErr}</p>;
 
   return (
-    <div className="flex gap-5 md:h-[calc(100vh-110px)]">
+    <div className="flex gap-5 md:h-[calc(100vh-130px)]">
       {/* Daftar menu */}
       <section className="flex min-w-0 flex-1 flex-col gap-3">
         <div className="flex justify-end gap-2">
@@ -365,35 +375,45 @@ export default function PosClient() {
           <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Cari menu..."
             className="h-12 w-full rounded-full border border-slate-200 bg-white pl-11 pr-4 outline-none focus:border-brand" />
         </div>
-        <div className="flex gap-4 overflow-x-auto pb-2 pt-1">
+        <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
           {[{ id: "all", name: "Semua", kind: "food" as const }, ...categories.filter((c) => products.some((p) => p.category_id === c.id))].map((c) => (
-            <button key={c.id} onClick={() => setActiveCat(c.id)} className="flex shrink-0 flex-col items-center gap-1.5">
-              <span className={`flex h-14 w-14 items-center justify-center rounded-full text-2xl shadow-sm transition ${activeCat === c.id ? "bg-brand-soft ring-2 ring-brand" : "bg-white"}`}>
-                {c.id === "all" ? "⭐" : catEmoji(c.name, c.kind)}
-              </span>
-              <span className={`max-w-[72px] truncate text-xs font-medium ${activeCat === c.id ? "text-brand" : "text-slate-500"}`}>{c.name}</span>
+            <button key={c.id} onClick={() => setActiveCat(c.id)}
+              className={`flex min-h-[44px] shrink-0 items-center gap-2 rounded-full px-4 text-sm font-medium transition ${activeCat === c.id ? "bg-brand text-white shadow" : "bg-white text-slate-600 shadow-sm"}`}>
+              <span>{c.id === "all" ? "⭐" : catEmoji(c.name, c.kind)}</span>{c.name}
             </button>
           ))}
         </div>
         {products.length === 0 ? (
-          <p className="rounded-card bg-white p-8 text-center text-slate-500">Belum ada menu. Jalankan stage4.sql atau tambahkan produk.</p>
+          <p className="rounded-card bg-white p-8 text-center text-slate-500">Belum ada menu. Tambahkan lewat menu Products.</p>
+        ) : visible.length === 0 ? (
+          <p className="rounded-card bg-white p-8 text-center text-slate-500">Menu tidak ditemukan.</p>
         ) : (
-          <div className="grid flex-1 grid-cols-2 content-start gap-x-3 gap-y-14 overflow-y-auto px-1 pb-28 pt-12 sm:grid-cols-3 xl:grid-cols-4 md:pb-4">
-            {visible.map((p) => (
-              <button key={p.id} onClick={() => add(p)}
-                className="relative flex flex-col items-center rounded-3xl bg-white px-3 pb-3 pt-14 text-center shadow-sm transition active:scale-[0.97]">
-                <span className="absolute -top-10 flex h-24 w-24 items-center justify-center overflow-hidden rounded-full bg-brand-soft text-4xl font-bold text-brand shadow-lg ring-4 ring-surface">
-                  {p.image_url ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={p.image_url} alt={p.name} className="h-full w-full object-cover" />
-                  ) : (
-                    p.name.charAt(0)
-                  )}
-                </span>
-                <p className="line-clamp-2 min-h-[2.5rem] text-sm font-semibold text-slate-800">{p.name}</p>
-                <p className="mt-1 text-base font-bold text-cocoa">{rupiah(p.price)}</p>
-                <span className="mt-2 flex h-8 w-8 items-center justify-center rounded-full bg-brand text-white shadow"><Plus size={16} /></span>
-              </button>
+          <div className="flex-1 space-y-8 overflow-y-auto px-1 pb-32 md:pb-4">
+            {groups.map((g) => (
+              <section key={g.id} aria-label={g.name}>
+                <div className="mb-1 flex items-center justify-between">
+                  <h3 className="flex items-center gap-2 text-base font-bold text-cocoa"><span>{g.emoji}</span>{g.name}</h3>
+                  <span className="rounded-full bg-brand-soft px-2.5 py-0.5 text-xs font-semibold text-brand-dark">{g.items.length} menu</span>
+                </div>
+                <div className="grid grid-cols-2 gap-x-3 gap-y-14 pt-12 sm:grid-cols-3 xl:grid-cols-4">
+                  {g.items.map((p) => (
+                    <button key={p.id} onClick={() => add(p)}
+                      className="relative flex flex-col items-center rounded-3xl bg-white px-3 pb-3 pt-14 text-center shadow-sm transition active:scale-[0.97]">
+                      <span className="absolute -top-10 flex h-24 w-24 items-center justify-center overflow-hidden rounded-full bg-brand-soft text-4xl font-bold text-brand-dark shadow-lg ring-4 ring-surface">
+                        {p.image_url ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img src={p.image_url} alt={p.name} className="h-full w-full object-cover" />
+                        ) : (
+                          p.name.charAt(0)
+                        )}
+                      </span>
+                      <p className="line-clamp-2 min-h-[2.5rem] text-sm font-semibold text-slate-800">{p.name}</p>
+                      <p className="mt-1 text-base font-bold text-cocoa">{rupiah(p.price)}</p>
+                      <span className="mt-2 flex h-8 w-8 items-center justify-center rounded-full bg-brand text-white shadow"><Plus size={16} /></span>
+                    </button>
+                  ))}
+                </div>
+              </section>
             ))}
           </div>
         )}
@@ -401,7 +421,7 @@ export default function PosClient() {
 
       {/* Tombol keranjang (HP) */}
       <button onClick={() => setShowCart(true)}
-        className="fixed bottom-20 left-4 right-4 z-20 flex h-14 items-center justify-between rounded-2xl bg-accent px-5 font-semibold text-white shadow-lg md:hidden">
+        className="fixed bottom-24 left-4 right-4 z-20 flex h-14 items-center justify-between rounded-2xl bg-accent px-5 font-semibold text-white shadow-lg md:hidden">
         <span className="flex items-center gap-2"><ShoppingBag size={20} /> Pesanan ({count})</span>
         <span>{rupiah(total)}</span>
       </button>

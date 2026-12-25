@@ -5,7 +5,7 @@ import { Moon, Sun } from "lucide-react";
 export function applyTheme(dark: boolean) {
   document.documentElement.classList.toggle("dark", dark);
   document.documentElement.style.colorScheme = dark ? "dark" : "light";
-  document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.setAttribute("content", dark ? "#1B1B1D" : "#F1F3F6"));
+  document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.setAttribute("content", dark ? "#0D1612" : "#F2F7F3"));
 }
 
 export default function ThemeToggle() {

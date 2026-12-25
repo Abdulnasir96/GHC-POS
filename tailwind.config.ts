@@ -11,7 +11,7 @@ const config: Config = {
     extend: {
       colors: {
         brand: { DEFAULT: v("brand"), dark: v("brand-dark"), soft: v("brand-soft"), light: v("brand") },
-        accent: { DEFAULT: "#F5A93A", dark: "#DC8F1E" },
+        accent: { DEFAULT: v("brand"), dark: v("brand-dark") },
         surface: v("bg"),
         cocoa: { DEFAULT: v("heading") },
       },
@@ -42,8 +42,9 @@ const config: Config = {
         amber: { 300: v("warn-b") },
         sky: { 300: v("info-b") },
       },
+      boxShadow: { sm: v("shadow-sm"), md: v("shadow-sm"), lg: v("shadow-lg") },
       fontFamily: { sans: ["Inter", "system-ui", "sans-serif"] },
-      borderRadius: { card: "24px" },
+      borderRadius: { card: "24px", xl: "16px", "2xl": "20px", "3xl": "28px" },
     },
   },
   plugins: [],

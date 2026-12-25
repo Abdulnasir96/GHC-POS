@@ -2,13 +2,14 @@
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
-import { LayoutDashboard, ShoppingCart, Armchair, ChefHat, Package, Boxes, Wallet, BarChart3, Users, Settings } from "lucide-react";
+import { LayoutDashboard, ShoppingCart, Armchair, ChefHat, Package, Boxes, Wallet, BarChart3, Users, Settings, History } from "lucide-react";
 
 export const NAV = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard, admin: true },
   { href: "/pos", label: "POS / Kasir", icon: ShoppingCart },
   { href: "/tables", label: "Tables", icon: Armchair },
   { href: "/kitchen", label: "Kitchen", icon: ChefHat },
+  { href: "/history", label: "Riwayat", icon: History },
   { href: "/products", label: "Products", icon: Package, admin: true },
   { href: "/inventory", label: "Inventory", icon: Boxes, admin: true },
   { href: "/finance", label: "Finance", icon: Wallet, admin: true },
@@ -37,7 +38,7 @@ export default function Sidebar({ role = "staff" }: { role?: string }) {
           return (
             <Link key={href} href={href} aria-current={active ? "page" : undefined}
               className={`flex min-h-[48px] items-center gap-3 pl-5 text-sm font-medium transition-colors ${
-                active ? "rounded-l-full bg-surface pr-4 text-brand" : "mr-3 rounded-full pr-4 text-slate-500 hover:bg-slate-100 hover:text-cocoa"
+                active ? "rounded-l-full bg-surface pr-4 text-brand-dark" : "mr-3 rounded-full pr-4 text-slate-500 hover:bg-slate-100 hover:text-cocoa"
               }`}>
               <Icon size={20} /> {label}
             </Link>

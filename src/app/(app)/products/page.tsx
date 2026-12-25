@@ -165,6 +165,10 @@ export default function ProductsPage() {
 
   if (loading) return <p className="text-slate-500">Memuat menu...</p>;
   const shown = products.filter((p) => p.name.toLowerCase().includes(query.trim().toLowerCase()));
+  const pgroups = [
+    ...cats.map((c) => ({ id: c.id, name: c.name, items: shown.filter((p) => p.category_id === c.id) })),
+    { id: "none", name: "Tanpa kategori", items: shown.filter((p) => !p.category_id || !cats.some((c) => c.id === p.category_id)) },
+  ].filter((g) => g.items.length > 0);
   const catName = (id: string | null) => cats.find((c) => c.id === id)?.name ?? "Tanpa kategori";
 
   return (
@@ -181,8 +185,15 @@ export default function ProductsPage() {
       {shown.length === 0 ? (
         <p className="rounded-card bg-white p-8 text-center text-slate-500">Belum ada menu.</p>
       ) : (
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-          {shown.map((p) => {
+        <div className="space-y-7">
+          {pgroups.map((g) => (
+            <section key={g.id}>
+              <div className="mb-3 flex items-center justify-between">
+                <h3 className="text-base font-bold text-cocoa">{g.name}</h3>
+                <span className="rounded-full bg-brand-soft px-2.5 py-0.5 text-xs font-semibold text-brand-dark">{g.items.length} menu</span>
+              </div>
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+          {g.items.map((p) => {
             const cost = costOf(recipes.filter((r) => r.product_id === p.id));
             const hasRecipe = recipes.some((r) => r.product_id === p.id);
             const margin = p.price > 0 ? Math.round(((p.price - cost) / p.price) * 100) : 0;
@@ -207,6 +218,9 @@ export default function ProductsPage() {
               </div>
             );
           })}
+              </div>
+            </section>
+          ))}
         </div>
       )}
 
